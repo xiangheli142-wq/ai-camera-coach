@@ -1,0 +1,487 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>AI 摄影教练</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: #000;
+  color: #fff;
+  height: 100vh;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+
+.container {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+#videoContainer {
+  position: relative;
+  flex: 1;
+  overflow: hidden;
+  background: #111;
+}
+
+#video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.grid-overlay {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  pointer-events: none;
+  opacity: 0.3;
+}
+
+.grid-overlay.hidden { display: none; }
+
+.grid-line-h, .grid-line-v {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.6);
+}
+
+.grid-line-h { width: 100%; height: 1px; }
+.grid-line-h:nth-child(1) { top: 33.33%; }
+.grid-line-h:nth-child(2) { top: 66.66%; }
+
+.grid-line-v { height: 100%; width: 1px; }
+.grid-line-v:nth-child(3) { left: 33.33%; }
+.grid-line-v:nth-child(4) { left: 66.66%; }
+
+#advicePanel {
+  position: absolute;
+  bottom: 80px;
+  left: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.75);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 16px;
+  padding: 16px;
+  max-height: 200px;
+  overflow-y: auto;
+  transition: all 0.3s ease;
+}
+
+#advicePanel.hidden {
+  opacity: 0;
+  transform: translateY(20px);
+  pointer-events: none;
+}
+
+#adviceText {
+  font-size: 15px;
+  line-height: 1.6;
+  color: #f0f0f0;
+}
+
+#adviceText .highlight {
+  color: #4ecdc4;
+  font-weight: 600;
+}
+
+.controls {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 80px;
+  display: flex;
+  align-items: center;
+  justify-content: space-around;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.btn {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  border: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 20px;
+  cursor: pointer;
+  transition: transform 0.15s;
+  background: rgba(255, 255, 255, 0.15);
+  color: #fff;
+}
+
+.btn:active { transform: scale(0.9); }
+
+#analyzeBtn {
+  width: 64px;
+  height: 64px;
+  background: #4ecdc4;
+  font-size: 24px;
+  box-shadow: 0 4px 15px rgba(78, 205, 196, 0.4);
+}
+
+#analyzeBtn.loading {
+  animation: pulse 1s infinite;
+  background: #f39c12;
+}
+
+@keyframes pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.08); }
+}
+
+.top-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  padding: 50px 16px 12px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+}
+
+.top-bar .title { font-size: 16px; font-weight: 600; }
+.top-bar .status { font-size: 12px; color: #4ecdc4; }
+
+#styleSelector {
+  position: absolute;
+  top: 100px;
+  left: 12px;
+  right: 12px;
+  background: rgba(0, 0, 0, 0.8);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border-radius: 12px;
+  padding: 16px;
+  z-index: 10;
+}
+
+#styleSelector.hidden { display: none; }
+
+.style-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.style-chip {
+  padding: 8px 14px;
+  border-radius: 20px;
+  border: 1px solid rgba(255,255,255,0.3);
+  background: transparent;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.style-chip.active {
+  background: #4ecdc4;
+  border-color: #4ecdc4;
+  color: #000;
+  font-weight: 600;
+}
+
+#settingsPanel {
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.95);
+  z-index: 100;
+  padding: 60px 20px 20px;
+  overflow-y: auto;
+}
+
+#settingsPanel.hidden { display: none; }
+
+.settings-title { font-size: 20px; font-weight: 700; margin-bottom: 24px; }
+
+.setting-item { margin-bottom: 20px; }
+.setting-item label { display: block; font-size: 14px; color: #aaa; margin-bottom: 8px; }
+.setting-item input, .setting-item select {
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #fff;
+  font-size: 14px;
+}
+
+.settings-save {
+  width: 100%;
+  padding: 14px;
+  border-radius: 10px;
+  border: none;
+  background: #4ecdc4;
+  color: #000;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  margin-top: 20px;
+}
+
+.settings-close {
+  position: absolute;
+  top: 50px;
+  right: 20px;
+  font-size: 24px;
+  background: none;
+  border: none;
+  color: #fff;
+  cursor: pointer;
+}
+</style>
+</head>
+<body>
+
+<div class="container">
+  <div id="videoContainer">
+    <video id="video" autoplay playsinline muted></video>
+    <div class="grid-overlay" id="gridOverlay">
+      <div class="grid-line-h"></div>
+      <div class="grid-line-h"></div>
+      <div class="grid-line-v"></div>
+      <div class="grid-line-v"></div>
+    </div>
+  </div>
+
+  <div class="top-bar">
+    <span class="title">📷 AI 摄影教练</span>
+    <span class="status" id="statusText">就绪</span>
+  </div>
+
+  <div id="styleSelector" class="hidden">
+    <div style="font-size:14px; margin-bottom:10px; color:#aaa;">选择拍摄风格：</div>
+    <div class="style-options">
+      <button class="style-chip active" data-style="通用">通用</button>
+      <button class="style-chip" data-style="ins风">ins风</button>
+      <button class="style-chip" data-style="电影感">电影感</button>
+      <button class="style-chip" data-style="日系清新">日系清新</button>
+      <button class="style-chip" data-style="小红书">小红书</button>
+      <button class="style-chip" data-style="街拍">街拍</button>
+      <button class="style-chip" data-style="人像">人像</button>
+      <button class="style-chip" data-style="美食">美食</button>
+    </div>
+  </div>
+
+  <div id="advicePanel" class="hidden">
+    <div id="adviceText"></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn" id="gridBtn" title="网格">⊞</button>
+    <button class="btn" id="styleBtn" title="风格">🎨</button>
+    <button class="btn" id="analyzeBtn" title="分析">📐</button>
+    <button class="btn" id="captureBtn" title="拍照">📸</button>
+    <button class="btn" id="settingsBtn" title="设置">⚙️</button>
+  </div>
+
+  <div id="settingsPanel" class="hidden">
+    <button class="settings-close" id="settingsClose">✕</button>
+    <div class="settings-title">设置</div>
+    <div class="setting-item">
+      <label>Gemini API Key</label>
+      <input type="password" id="apiKeyInput" placeholder="AIza...">
+    </div>
+    <div class="setting-item">
+      <label>摄像头</label>
+      <select id="cameraSelect">
+        <option value="environment">后置摄像头</option>
+        <option value="user">前置摄像头</option>
+      </select>
+    </div>
+    <button class="settings-save" id="settingsSave">保存</button>
+  </div>
+</div>
+
+<canvas id="captureCanvas" style="display:none;"></canvas>
+
+<script>
+let currentStyle = '通用';
+let apiKey = localStorage.getItem('gemini_api_key') || '';
+let isAnalyzing = false;
+let stream = null;
+
+const video = document.getElementById('video');
+const analyzeBtn = document.getElementById('analyzeBtn');
+const advicePanel = document.getElementById('advicePanel');
+const adviceText = document.getElementById('adviceText');
+const statusText = document.getElementById('statusText');
+const gridOverlay = document.getElementById('gridOverlay');
+const styleSelector = document.getElementById('styleSelector');
+const settingsPanel = document.getElementById('settingsPanel');
+const apiKeyInput = document.getElementById('apiKeyInput');
+const cameraSelect = document.getElementById('cameraSelect');
+const captureCanvas = document.getElementById('captureCanvas');
+
+async function initCamera(facingMode = 'environment') {
+  try {
+    if (stream) stream.getTracks().forEach(t => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode, width: { ideal: 1920 }, height: { ideal: 1080 } },
+      audio: false
+    });
+    video.srcObject = stream;
+    statusText.textContent = '就绪';
+  } catch (e) {
+    statusText.textContent = '摄像头失败';
+    alert('无法访问摄像头，请允许权限后刷新页面。');
+  }
+}
+
+function captureFrame() {
+  const canvas = captureCanvas;
+  const ctx = canvas.getContext('2d');
+  const scale = Math.min(720 / video.videoWidth, 720 / video.videoHeight, 1);
+  canvas.width = video.videoWidth * scale;
+  canvas.height = video.videoHeight * scale;
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL('image/jpeg', 0.7);
+}
+
+async function analyzeFrame() {
+  if (isAnalyzing) return;
+  if (!apiKey) {
+    alert('请先在设置中填入 Gemini API Key');
+    settingsPanel.classList.remove('hidden');
+    return;
+  }
+
+  isAnalyzing = true;
+  analyzeBtn.classList.add('loading');
+  statusText.textContent = '分析中...';
+  advicePanel.classList.remove('hidden');
+  adviceText.innerHTML = '<span style="color:#f39c12;">🔍 AI 正在分析画面...</span>';
+
+  try {
+    const imageData = captureFrame();
+    const base64 = imageData.split(',')[1];
+    const prompt = getPrompt();
+
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [
+            { text: prompt },
+            { inlineData: { mimeType: 'image/jpeg', data: base64 } }
+          ]}],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 500 }
+        })
+      }
+    );
+
+    const data = await response.json();
+    if (data.candidates && data.candidates[0]) {
+      const text = data.candidates[0].content.parts[0].text;
+      adviceText.innerHTML = formatAdvice(text);
+      statusText.textContent = '✓ 分析完成';
+    } else if (data.error) {
+      adviceText.innerHTML = `<span style="color:#e74c3c;">错误：${data.error.message}</span>`;
+      statusText.textContent = '错误';
+    }
+  } catch (e) {
+    adviceText.innerHTML = `<span style="color:#e74c3c;">网络错误，请检查连接</span>`;
+    statusText.textContent = '网络错误';
+  }
+
+  isAnalyzing = false;
+  analyzeBtn.classList.remove('loading');
+}
+
+function getPrompt() {
+  const stylePrompts = {
+    '通用': '从专业摄影师角度分析构图、光线、色彩。',
+    'ins风': '以 Instagram 热门风格为标准，注重色调统一、留白、极简美感。',
+    '电影感': '以电影画面为标准，注重宽幅构图、光影对比、叙事感。',
+    '日系清新': '以日系摄影为标准，注重过曝感、柔和色调、生活气息。',
+    '小红书': '以小红书爆款照片为标准，注重氛围感、高级感、精致构图。',
+    '街拍': '以街头摄影为标准，注重决定性瞬间、几何线条、光影。',
+    '人像': '以人像摄影为标准，注重面部光线、背景虚化、情绪表达。',
+    '美食': '以美食摄影为标准，注重俯拍/45度角、色彩搭配、摆盘。'
+  };
+
+  return `你是一位顶级摄影教练。请分析这张取景画面，给出简短、可操作的拍摄建议。
+
+风格要求：${stylePrompts[currentStyle] || stylePrompts['通用']}
+
+请用中文回答，格式要求：
+1. 【当前评分】X/10
+2. 【立刻调整】最重要的 1-2 个动作（如"手机左移10cm"、"蹲低30度"）
+3. 【构图建议】一句话
+4. 【光线建议】一句话
+
+要求：简短有力，像教练在耳边说话，不要啰嗦。`;
+}
+
+function formatAdvice(text) {
+  return text
+    .replace(/【([^】]+)】/g, '<br><span class="highlight">【$1】</span>')
+    .replace(/^\s*<br>/, '')
+    .trim();
+}
+
+function takePhoto() {
+  const canvas = captureCanvas;
+  const ctx = canvas.getContext('2d');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  ctx.drawImage(video, 0, 0);
+  const link = document.createElement('a');
+  link.download = `ai_coach_${Date.now()}.jpg`;
+  link.href = canvas.toDataURL('image/jpeg', 0.95);
+  link.click();
+  statusText.textContent = '📸 已保存';
+}
+
+analyzeBtn.addEventListener('click', analyzeFrame);
+document.getElementById('captureBtn').addEventListener('click', takePhoto);
+document.getElementById('gridBtn').addEventListener('click', () => gridOverlay.classList.toggle('hidden'));
+document.getElementById('styleBtn').addEventListener('click', () => styleSelector.classList.toggle('hidden'));
+
+document.querySelectorAll('.style-chip').forEach(chip => {
+  chip.addEventListener('click', () => {
+    document.querySelectorAll('.style-chip').forEach(c => c.classList.remove('active'));
+    chip.classList.add('active');
+    currentStyle = chip.dataset.style;
+    styleSelector.classList.add('hidden');
+    statusText.textContent = `风格：${currentStyle}`;
+  });
+});
+
+document.getElementById('settingsBtn').addEventListener('click', () => {
+  apiKeyInput.value = apiKey;
+  settingsPanel.classList.remove('hidden');
+});
+
+document.getElementById('settingsClose').addEventListener('click', () => settingsPanel.classList.add('hidden'));
+
+document.getElementById('settingsSave').addEventListener('click', () => {
+  apiKey = apiKeyInput.value.trim();
+  localStorage.setItem('gemini_api_key', apiKey);
+  initCamera(cameraSelect.value);
+  settingsPanel.classList.add('hidden');
+  statusText.textContent = '设置已保存';
+});
+
+initCamera();
+setTimeout(() => { if (!apiKey) settingsPanel.classList.remove('hidden'); }, 1000);
+</script>
+</body>
+</html>
